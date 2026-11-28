@@ -131,6 +131,11 @@ namespace JT_Finance.Shared.Services
             return await service.Find(condicao);
         }
 
+        public async Task<List<sDespesa>> FiltrarDespesasAsync(List<JT_Aplicacao.Classes.Filtro> filtros)
+        {
+            return await service.Filter(filtros);
+        }
+
         public async Task<List<sDespesa>> ObterDespesasMesAsync(DateTime mesReferencia)
         {
             return await service.GetDespesasPorMes(mesReferencia);

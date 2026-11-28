@@ -14,6 +14,7 @@ namespace JT_Finance.Shared.Services.Interfaces
     {
         Task<List<sDespesa>> ObterTodasDespesasAsync();
         Task<List<sDespesa>> ObterDespesasAsync(string condicao);
+        Task<List<sDespesa>> FiltrarDespesasAsync(List<JT_Aplicacao.Classes.Filtro> filtros);
         Task<List<sDespesa>> ObterDespesasAVencerAsync();
         Task<List<sDespesa>> ObterDespesasVencidasAsync();
         Task<Despesa> ObterDespesaPorIdAsync(int id);

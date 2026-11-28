@@ -141,7 +141,15 @@ namespace JT_Finance.Shared.Components.Grids
 
         private async Task AplicarFiltros(List<Filtro> filtros)
         {
-            Despesas = await new JT_Servicos.Financeiro.DespesaService().Filter(filtros);
+            try
+            {
+                CurrentPage = 1;
+                Despesas = await DespesaService.FiltrarDespesasAsync(filtros);
+            }
+            catch (Exception ex)
+            {
+                DespesaService.NotificarErro("Erro ao filtrar", ex.Message);
+            }
             StateHasChanged();
         }
 
