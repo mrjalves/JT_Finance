@@ -7,8 +7,10 @@
 @using JT_Servicos
 @using JT_UserInterface.Shared.Services.Comum
 @using JT_UserInterface.Shared.Services.Interfaces
+@using JT_UserInterface.Shared.Services.Interfaces.Comum
 @using JT_UserInterface.Shared.Components.Core
 @inject IDespesaService DespesaService
+@inject ICategoriaService CategoriaService
 @inject FiltroService FiltroService
 @inject NavigationManager NavigationManager
 
@@ -25,6 +27,7 @@
           OnPageChanged="MudarPagina"
           EnableIA="true"
           NomeEntidade="Despesa"
+          OnDadosIAImportados="ImportarDespesasAsync"
           EnableSearch="true"
           OnSearchChanged="AplicarPesquisa"
            ShowFilterButton="true"

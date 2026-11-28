@@ -163,6 +163,140 @@ namespace JT_Finance.Shared.Components.Grids
                 NavigationManager.NavigateTo($"/fatura/{despesa.DespCartaoCredito.IdCartao}/{dv.Year}-{dv.Month}");
             }
         }
+
+        private async Task ImportarDespesasAsync(List<Dictionary<string, string>> linhas)
+        {
+            if (linhas == null || !linhas.Any()) return;
+
+            var tipos = await CategoriaService.ListarPorPapelAsync("Despesa", "TipoDespesa");
+            var categorias = await CategoriaService.ListarPorPapelAsync("Despesa", "Categoria");
+            int tipoPadrao = tipos.FirstOrDefault().Id;
+            int categoriaPadrao = categorias.FirstOrDefault().Id;
+
+            var valoresExtraidos = new List<(Dictionary<string, string> Linha, decimal Valor)>();
+            bool temNegativo = false;
+            bool temPositivo = false;
+
+            foreach (var linha in linhas)
+            {
+                var valorBruto = ObterCampo(linha, "Valor", "Amount", "Quantia", "Total", "Preco", "Preço", "Valor (R$)");
+                if (!TentarConverterValor(valorBruto, out var valor) || valor == 0m) continue;
+                if (valor < 0) temNegativo = true;
+                else temPositivo = true;
+                valoresExtraidos.Add((linha, valor));
+            }
+
+            // Se o extrato mistura créditos (+) e débitos (-), importa apenas os débitos como despesas.
+            bool filtrarApenasNegativos = temNegativo && temPositivo;
+            var despesasParaSalvar = new List<Despesa>();
+
+            foreach (var (linha, valor) in valoresExtraidos)
+            {
+                if (filtrarApenasNegativos && valor > 0) continue;
+
+                var descricao = ObterCampo(linha, "Descricao", "Descrição", "Historico", "Histórico", "Memo", "Estabelecimento", "Lancamento", "Lançamento", "Nome", "Title");
+                if (string.IsNullOrWhiteSpace(descricao)) descricao = "Despesa importada";
+
+                var dataBruta = ObterCampo(linha, "Data", "DataDespesa", "Data da Compra", "Data_Despesa", "Vencimento", "Date", "DTPOSTED");
+                var data = TentarConverterData(dataBruta, out var d) ? d : DateTime.Today;
+
+                var tipoNome = ObterCampo(linha, "Tipo", "TipoDespesa", "Tipo de Despesa");
+                var catNome = ObterCampo(linha, "Categoria", "Subcategoria");
+                var pagaBruto = ObterCampo(linha, "Paga", "DespesaPaga", "Pago", "Status", "Situacao", "Situação");
+                var obs = ObterCampo(linha, "Observacao", "Observação", "Obs", "Nota");
+
+                int tipoId = !string.IsNullOrWhiteSpace(tipoNome)
+                    ? (tipos.FirstOrDefault(t => string.Equals(t.Descricao, tipoNome.Trim(), StringComparison.OrdinalIgnoreCase)).Id is int tid && tid > 0 ? tid : tipoPadrao)
+                    : tipoPadrao;
+                int catId = !string.IsNullOrWhiteSpace(catNome)
+                    ? (categorias.FirstOrDefault(c => string.Equals(c.Descricao, catNome.Trim(), StringComparison.OrdinalIgnoreCase)).Id is int cid && cid > 0 ? cid : categoriaPadrao)
+                    : categoriaPadrao;
+
+                bool paga = pagaBruto != null && (
+                    pagaBruto.Equals("sim", StringComparison.OrdinalIgnoreCase) ||
+                    pagaBruto.Equals("true", StringComparison.OrdinalIgnoreCase) ||
+                    pagaBruto.Equals("1", StringComparison.OrdinalIgnoreCase) ||
+                    pagaBruto.Equals("paga", StringComparison.OrdinalIgnoreCase) ||
+                    pagaBruto.Equals("pago", StringComparison.OrdinalIgnoreCase));
+
+                despesasParaSalvar.Add(new Despesa
+                {
+                    Descricao = descricao.Trim(),
+                    Valor = Math.Abs(valor),
+                    DataDespesa = data,
+                    TipoDespesa = tipoId,
+                    Categoria = catId,
+                    DespesaPaga = paga,
+                    DataPagamento = paga ? data : null,
+                    Observacao = obs,
+                    EhDespesaCartaoCredito = false,
+                    Status = JT_Aplicacao.Classes.StatusObjeto.Novo
+                });
+            }
+
+            if (!despesasParaSalvar.Any())
+            {
+                DespesaService.NotificarErro("Importação", "Nenhuma despesa válida foi identificada no arquivo.");
+                return;
+            }
+
+            await DespesaService.ImportarDespesasAsync(despesasParaSalvar);
+        }
+
+        private static string? ObterCampo(Dictionary<string, string> linha, params string[] chaves)
+        {
+            foreach (var chave in chaves)
+            {
+                if (linha.TryGetValue(chave, out var valor) && !string.IsNullOrWhiteSpace(valor))
+                    return valor;
+            }
+            foreach (var kv in linha)
+            {
+                foreach (var chave in chaves)
+                {
+                    if (kv.Key.Contains(chave, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(kv.Value))
+                        return kv.Value;
+                }
+            }
+            return null;
+        }
+
+        private static bool TentarConverterValor(string? bruto, out decimal valor)
+        {
+            valor = 0m;
+            if (string.IsNullOrWhiteSpace(bruto)) return false;
+
+            var s = bruto.Trim().Replace("R$", "", StringComparison.OrdinalIgnoreCase).Replace(" ", "");
+            if (s.StartsWith('(') && s.EndsWith(')')) s = "-" + s[1..^1];
+
+            if (s.Contains(',') && s.Contains('.'))
+            {
+                bool ptBr = s.LastIndexOf(',') > s.LastIndexOf('.');
+                var cultura = ptBr ? new System.Globalization.CultureInfo("pt-BR") : System.Globalization.CultureInfo.InvariantCulture;
+                return decimal.TryParse(s, System.Globalization.NumberStyles.Number | System.Globalization.NumberStyles.AllowLeadingSign, cultura, out valor);
+            }
+
+            if (s.Contains(','))
+            {
+                return decimal.TryParse(s, System.Globalization.NumberStyles.Number | System.Globalization.NumberStyles.AllowLeadingSign, new System.Globalization.CultureInfo("pt-BR"), out valor);
+            }
+
+            return decimal.TryParse(s, System.Globalization.NumberStyles.Number | System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out valor);
+        }
+
+        private static bool TentarConverterData(string? bruto, out DateTime data)
+        {
+            data = default;
+            if (string.IsNullOrWhiteSpace(bruto)) return false;
+
+            var s = bruto.Trim();
+            string[] formatos = { "dd/MM/yyyy", "dd/MM/yy", "yyyy-MM-dd", "yyyy/MM/dd", "yyyyMMdd", "dd-MM-yyyy" };
+            if (DateTime.TryParseExact(s, formatos, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out data))
+                return true;
+
+            return DateTime.TryParse(s, new System.Globalization.CultureInfo("pt-BR"), System.Globalization.DateTimeStyles.None, out data)
+                || DateTime.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out data);
+        }
     }
 }
 

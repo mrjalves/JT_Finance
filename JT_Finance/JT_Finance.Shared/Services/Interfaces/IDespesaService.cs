@@ -1,4 +1,4 @@
-﻿using JT_Finance.Shared.Services.Interfaces;
+using JT_Finance.Shared.Services.Interfaces;
 using JT_Classes.Financeiro;
 using JT_Classes.structs;
 
@@ -18,6 +18,7 @@ namespace JT_Finance.Shared.Services.Interfaces
         Task<List<sDespesa>> ObterDespesasVencidasAsync();
         Task<Despesa> ObterDespesaPorIdAsync(int id);
         Task<bool> SalvarDespesaAsync(Despesa despesa);
+        Task<(int Importadas, int Falhas)> ImportarDespesasAsync(List<Despesa> despesas);
         Task<bool> RemoverDespesaAsync(int id);
         Task<bool> DuplicarDespesaAsync(Despesa despesa);
         Task<List<TotalPorTipo>> GetDespesaPorTipo(DateTime mes);

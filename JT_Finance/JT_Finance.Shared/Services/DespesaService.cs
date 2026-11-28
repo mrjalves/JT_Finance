@@ -97,6 +97,35 @@ namespace JT_Finance.Shared.Services
             return sucesso;
         }
 
+        public async Task<(int Importadas, int Falhas)> ImportarDespesasAsync(List<Despesa> despesas)
+        {
+            if (despesas == null || !despesas.Any()) return (0, 0);
+
+            int importadas = 0;
+            int falhas = 0;
+
+            foreach (var despesa in despesas)
+            {
+                if (await service.Save(despesa))
+                    importadas++;
+                else
+                    falhas++;
+            }
+
+            if (importadas > 0)
+            {
+                _despesas.Clear();
+                NotificarSucesso("Importação concluída", $"{importadas} despesa(s) importada(s){(falhas > 0 ? $" ({falhas} falha(s))" : "")}.");
+                NotifyDataChanged();
+            }
+            else
+            {
+                NotificarErro("Erro na importação", "Não foi possível importar nenhuma despesa do arquivo.");
+            }
+
+            return (importadas, falhas);
+        }
+
         public async Task<List<sDespesa>> ObterDespesasAsync(string condicao)
         {
             return await service.Find(condicao);
