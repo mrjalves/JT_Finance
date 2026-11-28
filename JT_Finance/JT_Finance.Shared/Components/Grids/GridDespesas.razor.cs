@@ -148,10 +148,9 @@ namespace JT_Finance.Shared.Components.Grids
         // --- A��es adicionadas ---
         private async Task PagarDespesaAsync(sDespesa despesa)
         {
-            var entidade = despesa.ToEntity();
+            var entidade = await DespesaService.ObterDespesaPorIdAsync(despesa.Id) ?? despesa.ToEntity();
             entidade.DespesaPaga = true;
             entidade.DataPagamento = DateTime.Today;
-            entidade.EhDespesaCartaoCredito = false;
 
             await DespesaService.SalvarDespesaAsync(entidade);
         }
